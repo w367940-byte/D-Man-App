@@ -6,8 +6,7 @@
 <title>派件簿</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a73e8">
-<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
-<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f4f7;color:#1c1e21;padding-bottom:96px}
@@ -247,36 +246,43 @@ function handleScanResult(text){
     if(p&&confirm('已加入：'+num+'\n要現在填收件人／地址嗎？'))openEdit(p.id);
   }
 }
+let scanStream=null, scanTimer=null, scanBusy=false;
 async function openScan(type){
   scanType=type;
   document.getElementById('scanTitle').textContent=type==='pdf417'?'掃描二維條碼（PDF417）':'掃描一維條碼（Code 128）';
   document.getElementById('scanModal').classList.add('open');
   try{
-    const hints=new Map();
-    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
-      [type==='pdf417'?ZXing.BarcodeFormat.PDF_417:ZXing.BarcodeFormat.CODE_128]);
-    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-    scanner=new ZXingBrowser.BrowserMultiFormatReader(hints,{delayBetweenScanAttempts:80});
-    const devices=await ZXingBrowser.BrowserCodeReader.listVideoInputDevices();
-    const back=devices.find(d=>/back|rear|environment|後/i.test(d.label))||devices[devices.length-1];
-    scannerControls=await scanner.decodeFromVideoDevice(back?back.deviceId:undefined,'reader',
-      (result,err)=>{ if(result) handleScanResult(result.getText()); });
+    scanStream=await navigator.mediaDevices.getUserMedia({audio:false,
+      video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+    const v=document.getElementById('reader');
+    v.srcObject=scanStream; await v.play();
+    const fmt=type==='pdf417'?'PDF417':'Code128';
+    const cv=document.createElement('canvas'), cx=cv.getContext('2d',{willReadFrequently:true});
+    scanTimer=setInterval(async()=>{
+      if(scanBusy||!v.videoWidth)return; scanBusy=true;
+      try{
+        cv.width=v.videoWidth; cv.height=v.videoHeight;
+        cx.drawImage(v,0,0);
+        const img=cx.getImageData(0,0,cv.width,cv.height);
+        const hits=await ZXingWASM.readBarcodes(img,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true,maxNumberOfSymbols:1});
+        if(hits.length&&hits[0].text) handleScanResult(hits[0].text);
+      }catch(e){}
+      scanBusy=false;
+    },150);
   }catch(e){alert('相機開啟失敗：'+e.message+'\n請確認用 Safari 開啟並允許相機，或改用拍照辨識。');}
 }
 document.getElementById('scanPhoto').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
-    const hints=new Map();
-    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
-      [scanType==='pdf417'?ZXing.BarcodeFormat.PDF_417:ZXing.BarcodeFormat.CODE_128]);
-    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-    const reader=new ZXingBrowser.BrowserMultiFormatReader(hints);
-    const result=await reader.decodeFromImageUrl(URL.createObjectURL(f));
-    handleScanResult(result.getText());
-  }catch(err){alert('照片辨識不到，請拍正一點、條碼佔滿畫面、不要反光再試');}
+    const fmt=scanType==='pdf417'?'PDF417':'Code128';
+    const hits=await ZXingWASM.readBarcodes(f,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true});
+    if(hits.length&&hits[0].text) handleScanResult(hits[0].text);
+    else alert('照片辨識不到，請拍正一點、條碼佔滿畫面、不要反光再試');
+  }catch(err){alert('照片辨識失敗：'+err.message);}
 };
 async function closeScan(){document.getElementById('scanModal').classList.remove('open');
-  if(scannerControls){try{scannerControls.stop();}catch(e){}scannerControls=null;} scanner=null;}
+  if(scanTimer){clearInterval(scanTimer);scanTimer=null;}
+  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}}
 function manualAdd(){closeScan();
   const raw=prompt('輸入貨物號碼（12 碼，或貼上 34 碼自動取最後 12 碼）');if(!raw)return;
   const num=extract12(raw);if(!num){alert('號碼格式不對，需要 12 碼或 34 碼數字');return;}
