@@ -75,7 +75,6 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   <button class="chip" data-f="fail">未能完成</button>
 </div>
 <div class="exportbar">
-  <button class="btn gray" onclick="sortByAddr()">🗺️ 地址自動排序</button>
   <button class="btn gray" onclick="exportCSV()">匯出 CSV</button>
   <button class="btn gray" onclick="exportExcel()">匯出 Excel</button>
   <button class="btn gray" onclick="exportPDF()">匯出 PDF</button>
@@ -186,7 +185,7 @@ function render(){document.getElementById('printTitle').textContent='派件表 '
       <span class="badge ${p.status==='done'?'done':p.status==='fail'?'fail':''}">${STATUS[p.status]}</span></div>
     <div class="meta">
       ${p.nameZh||p.nameEn?`👤 ${esc(p.nameZh)} ${p.nameEn?`<span class="en">${esc(p.nameEn)}</span>`:''}<br>`:''}
-      ${p.phone?`📞 ${esc(p.phone)}<br>`:''}
+      ${p.phone?`📞 <a href="tel:${esc(p.phone)}" style="color:#0b57d0;text-decoration:none;font-weight:600">${esc(p.phone)}（撥打）</a><br>`:''}
       ${p.addrZh?`📍 ${esc(p.addrZh)}<br>`:''}
       ${p.addrEn?`<span class="en">${esc(p.addrEn)}</span><br>`:''}
       ${p.due?`<span class="amt">💰 應收 $${p.due}${p.paid?'／實收 $'+p.paid:''}</span><br>`:''}
@@ -461,7 +460,7 @@ function translateAddrLocal(en){
   // 依 路→巷→弄→號 順序重排
   const seg=s.split('，').map(x=>x.trim()).filter(Boolean);
   const rank=x=>/市|縣|區|鄉|鎮/.test(x)?0:/路|街|大道/.test(x)?1:/巷/.test(x)?2:/弄/.test(x)?3:/號/.test(x)?4:/樓|室/.test(x)?5:6;
-  s=seg.sort((a,b)=>rank(a)-rank(b)).join('，');
+  s=seg.sort((a,b)=>rank(a)-rank(b)).join(' ').replace(/([路街大道市區])\s+(\d)/g,'$1 $2').replace(/\s+/g,' ');
   s=s.replace(/，+/g,'，').replace(/\.(?=\d)/g,'').replace(/([巷弄])\.(\d+)/g,'$2$1')
      .replace(/號，/g,'號').replace(/，\s*$/,'').replace(/^，/,'');
   return s;
@@ -525,12 +524,6 @@ function rows(){return dayParcels().map((p,i)=>[i+1,p.date,p.num,p.nameEn,p.name
 function totals(){const d=dayParcels();return['總計','','共'+d.length+'件','','','','','已簽收'+d.filter(p=>p.status==='done').length+'件／未完成'+d.filter(p=>p.status==='fail').length+'件','',d.reduce((s,p)=>s+(+p.due||0),0),d.reduce((s,p)=>s+(+p.paid||0),0),'','',''];}
 function download(name,content,type){const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();}
-function sortByAddr(){
-  const list=parcels.filter(p=>p.date===viewDate).sort((a,b)=>
-    (a.addrZh||a.addrEn||'').localeCompare(b.addrZh||b.addrEn||'','zh-Hant',{numeric:true}));
-  list.forEach((p,i)=>{p.seq=i+1;persist(p);});
-  render();alert('已依地址排序，共 '+list.length+' 件，可再用 ↑↓ 微調');
-}
 function exportPDF(){
   filter='all';document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.f==='all'));
   render();
@@ -543,7 +536,7 @@ function exportExcel(){const day=dayParcels();
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
   const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.phone||''),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
     p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
-  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v41</div>
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v44</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body></html>`;
   download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
@@ -557,7 +550,7 @@ document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(
     render();alert('匯入完成，新增 '+added+' 件');});};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v41</div>
+<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v44</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body>
 </html>
