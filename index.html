@@ -444,7 +444,7 @@ function translateName(en){
 }
 function translateAddrLocal(en){
   if(!en) return '';
-  let s = ' ' + en.toUpperCase().replace(/,/g,' , ') + ' ';
+  let s = ' ' + en.toUpperCase().replace(/\bNO\.?\s*(\d+)-(\d+)/g,'NO $1之$2').replace(/,/g,' , ') + ' ';
   const keys = [...Object.keys(PLACE), ...Object.keys(ADDR_WORD)].sort((a,b)=>b.length-a.length);
   for(const k of keys){
     s = s.replace(new RegExp('\\b'+k.replace(/ /g,'\\s+')+'\\b','g'), ''+(PLACE[k]||ADDR_WORD[k])+'');
@@ -536,7 +536,7 @@ function exportExcel(){const day=dayParcels();
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
   const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.phone||''),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
     p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
-  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v44</div>
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v45</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body></html>`;
   download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
@@ -550,7 +550,7 @@ document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(
     render();alert('匯入完成，新增 '+added+' 件');});};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v44</div>
+<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v45</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body>
 </html>
