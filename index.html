@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a73e8">
 <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f4f7;color:#1c1e21;padding-bottom:96px}
@@ -84,6 +85,8 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 <div id="scanBar">
   <button id="scanBtn1" onclick="openScan('code128')">📷 掃一維條碼</button>
   <button id="scanBtn2" onclick="openScan('pdf417')">🔲 掃二維條碼</button>
+  <button id="scanBtn3" style="background:#e8710a" onclick="document.getElementById('ocrPhoto').click()">📝 拍照辨識文字</button>
+  <input type="file" id="ocrPhoto" accept="image/*" capture="environment" hidden>
 </div>
 
 <div class="modal" id="scanModal"><div class="sheet">
@@ -316,6 +319,47 @@ function saveEdit(){const p=parcels.find(x=>x.id===editId);
   Object.assign(p,{num,nameEn:val('fNameEn'),nameZh:val('fNameZh'),phone:val('fPhone'),addrEn:val('fAddrEn'),addrZh:val('fAddrZh'),
     due:val('fDue'),paid:val('fPaid'),note:val('fNote')});
   persist(p);closeModal('editModal');render();}
+
+
+// ---------- 拍照辨識文字（OCR，不辨識條碼） ----------
+function parseLabelText(text){
+  const lines=text.split(/\n/).map(l=>l.trim()).filter(Boolean);
+  let num=null,name='',addr='',phone='';
+  const flat=text.replace(/\s+/g,' ');
+  let m=flat.match(/TRK#?\s*(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})/i);
+  if(m)num=m[1]+m[2]+m[3];
+  if(!num){m=flat.match(/\b(\d{4}) (\d{4}) (\d{4})\b/);if(m)num=m[1]+m[2]+m[3];}
+  const toIdx=lines.findIndex(l=>/^TO\b/i.test(l));
+  if(toIdx>=0){
+    name=lines[toIdx].replace(/^TO\s*/i,'').trim();
+    const addrLines=[];
+    for(let i=toIdx+1;i<lines.length&&addrLines.length<3;i++){
+      if(/TRK|INTL|FedEx|REF:|INV:|PO:|DEPT/i.test(lines[i]))break;
+      addrLines.push(lines[i]);
+    }
+    addr=addrLines.join(', ');
+  }
+  m=flat.match(/\b(886\d{9}|09\d{8})\b/);
+  if(m)phone=m[1];
+  return {num,name,addr,phone};
+}
+document.getElementById('ocrPhoto').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  alert('辨識中，請稍等幾秒…');
+  try{
+    const {data}=await Tesseract.recognize(f,'eng');
+    const r=parseLabelText(data.text);
+    if(!r.num){alert('文字辨識不到提單號碼，請拍正一點、光線充足再試');return;}
+    const p=addParcel(r.num);
+    if(p){
+      if(r.name){p.nameEn=r.name;p.nameZh=translateName(r.name);}
+      if(r.addr){p.addrEn=r.addr;p.addrZh=translateAddrLocal(r.addr);}
+      if(r.phone)p.phone=r.phone;
+      persist(p);render();openEdit(p.id);
+    }
+  }catch(err){alert('辨識失敗：'+err.message);}
+  e.target.value='';
+};
 
 // ---------- 中文翻譯（對照表 + 線上 API） ----------
 const PLACE = {
