@@ -420,7 +420,7 @@ const GIVEN = {
 'HUI':'慧','SHU':'淑','JUN':'君','LAN':'蘭','FENG':'鳳','YUE':'月','XING':'星','HAI':'海','BO':'博',
 'CHENG':'誠','DE':'德','REN':'仁','LI':'禮','ZHI':'智','XIN':'信','ZHONG':'忠','XIAO':'孝',
 'GUO':'國','JIAN':'建','HONG':'宏','LONG':'龍','HU':'虎','BAO':'豹','XIANG':'翔','FEI':'飛','YANG':'揚',
-'CHUN':'春','XIA':'夏','QIU':'秋','DONG':'冬','GUANG':'光','MING':'明','LIANG':'亮','HUI':'輝','YAO':'耀'
+'CHUN':'春','CHUNG':'中','XIA':'夏','QIU':'秋','DONG':'冬','GUANG':'光','MING':'明','LIANG':'亮','HUI':'輝','YAO':'耀'
 };
 function translateName(en){
   if(!en) return '';
@@ -457,6 +457,8 @@ function translateAddrLocal(en){
   s = s.replace(/(段|巷|弄)\s*(\d+)/g,'$2$1');
   s = s.replace(/(\d+)F\b/g,'$1樓');
   s = s.replace(/([一-鿿])\s+([一-鿿])/g,'$1$2');
+  s=s.replace(/，+/g,'，').replace(/\.(?=\d)/g,'').replace(/([巷弄])\.(\d+)/g,'$2$1')
+     .replace(/號，/g,'號').replace(/，\s*$/,'').replace(/^，/,'');
   return s;
 }
 async function translateOnline(text){
@@ -530,7 +532,7 @@ function exportExcel(){const day=dayParcels();
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
   const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.phone||''),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
     p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
-  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v37</div>
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v38</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body></html>`;
   download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
@@ -544,7 +546,7 @@ document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(
     render();alert('匯入完成，新增 '+added+' 件');});};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v37</div>
+<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v38</div>
 <input type="file" id="ocrFill" accept="image/*" capture="environment" style="display:none">
 </body>
 </html>
