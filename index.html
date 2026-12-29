@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a73e8">
 <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/iife/reader/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f4f7;color:#1c1e21;padding-bottom:96px}
@@ -77,7 +78,6 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   <button class="btn gray" onclick="exportCSV()">匯出 CSV</button>
   <button class="btn gray" onclick="exportExcel()">匯出 Excel</button>
   <button class="btn gray" onclick="exportPDF()">匯出 PDF</button>
-  <button class="btn gray" onclick="routeAll()">🗺️ 路線規劃</button>
   <button class="btn gray" onclick="document.getElementById('importFile').click()">匯入</button>
   <input type="file" id="importFile" accept=".csv" hidden>
 </div>
@@ -258,7 +258,9 @@ function handleScanResult(text){
     if(!num)return;
     closeScan();
     const p=addParcel(num);
-    if(p)openEdit(p.id);
+    if(p){openEdit(p.id);
+      if(confirm('提單號碼已帶入：'+num+'\n要拍照辨識地址、姓名、電話嗎？'))
+        document.getElementById('ocrFill').click();}
   }
 }
 let scanStream=null, scanTimer=null, scanBusy=false;
@@ -303,7 +305,9 @@ async function closeScan(){document.getElementById('scanModal').classList.remove
 function manualAdd(){closeScan();
   const raw=prompt('輸入貨物號碼（12 碼，或貼上 34 碼自動取最後 12 碼）');if(!raw)return;
   const num=extract12(raw);if(!num){alert('號碼格式不對，需要 12 碼或 34 碼數字');return;}
-  const p=addParcel(num);if(p)openEdit(p.id);}
+  const p=addParcel(num);if(p){openEdit(p.id);
+      if(confirm('提單號碼已帶入：'+num+'\n要拍照辨識地址、姓名、電話嗎？'))
+        document.getElementById('ocrFill').click();}}
 function val(id){return document.getElementById(id).value.trim();}
 function openEdit(id){editId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fNum').value=p.num;
@@ -319,6 +323,43 @@ function saveEdit(){const p=parcels.find(x=>x.id===editId);
     due:val('fDue'),paid:val('fPaid'),note:val('fNote')});
   persist(p);closeModal('editModal');render();}
 
+
+
+// ---------- 拍照辨識文字（掃一維後選用） ----------
+function parseLabelText(text){
+  const lines=text.split(/\n/).map(l=>l.trim()).filter(Boolean);
+  let name='',addr='',phone='';
+  const flat=text.replace(/\s+/g,' ');
+  const toIdx=lines.findIndex(l=>/^TO\b/i.test(l));
+  if(toIdx>=0){
+    name=lines[toIdx].replace(/^TO\s*/i,'').trim();
+    const addrLines=[];
+    for(let i=toIdx+1;i<lines.length;i++){
+      const l=lines[i];
+      if(/^(INV|PO|DEPT|REF)[:.]/i.test(l))break;
+      if(/^(886\d{9}|09\d{8})$/.test(l.replace(/\s/g,''))){phone=l.replace(/\s/g,'');break;}
+      if(/REF:/i.test(l))break;
+      addrLines.push(l.replace(/\s*REF:.*$/i,''));
+      if(addrLines.length>=3)break;
+    }
+    addr=addrLines.join(', ');
+  }
+  if(!phone){const m=flat.match(/\b(886\d{9}|09\d{8})\b/);if(m)phone=m[1];}
+  return {name,addr,phone};
+}
+document.getElementById('ocrFill').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  alert('辨識中，請稍等幾秒…');
+  try{
+    const {data}=await Tesseract.recognize(f,'eng');
+    const r=parseLabelText(data.text);
+    if(r.name){document.getElementById('fNameEn').value=r.name;document.getElementById('fNameZh').value=translateName(r.name);}
+    if(r.addr){document.getElementById('fAddrEn').value=r.addr;document.getElementById('fAddrZh').value=translateAddrLocal(r.addr);}
+    if(r.phone)document.getElementById('fPhone').value=r.phone;
+    if(!r.name&&!r.addr&&!r.phone)alert('辨識不到姓名地址，請拍正一點再試');
+  }catch(err){alert('辨識失敗：'+err.message);}
+  e.target.value='';
+};
 
 // ---------- 中文翻譯（對照表 + 線上 API） ----------
 const PLACE = {
@@ -438,15 +479,10 @@ async function translateAddr(){const en=val('fAddrEn');if(!en){alert('先填英�
   catch(e){alert('翻譯失敗，請確認網路');}}
 function navTo(id){
   const p=parcels.find(x=>x.id===id);if(!p)return;
-  const q=encodeURIComponent(p.addrZh||p.addrEn);
+  let addr=p.addrZh||p.addrEn;
+  if(!/新竹市|HSINCHU/i.test(addr))addr='新竹市'+addr;
+  const q=encodeURIComponent(addr);
   window.open('https://www.google.com/maps/dir/?api=1&destination='+q,'_blank');
-}
-function routeAll(){
-  const day=dayParcels().filter(p=>p.status!=='done'&&(p.addrZh||p.addrEn));
-  if(!day.length){alert('今天沒有待配送且有地址的包裹');return;}
-  const dest=encodeURIComponent(day[day.length-1].addrZh||day[day.length-1].addrEn);
-  const way=day.slice(0,-1).map(p=>encodeURIComponent(p.addrZh||p.addrEn)).join('|');
-  window.open('https://www.google.com/maps/dir/?api=1&destination='+dest+(way?'&waypoints='+way:''),'_blank');
 }
 function openSign(id){actId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fSigner').value=p.signer||p.nameZh||'';
