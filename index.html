@@ -78,6 +78,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   <button class="btn gray" onclick="exportCSV()">匯出 CSV</button>
   <button class="btn gray" onclick="exportExcel()">匯出 Excel</button>
   <button class="btn gray" onclick="exportPDF()">匯出 PDF</button>
+  <button class="btn gray" onclick="routeAll()">🗺️ 路線規劃</button>
   <button class="btn gray" onclick="document.getElementById('importFile').click()">匯入</button>
   <input type="file" id="importFile" accept=".csv" hidden>
 </div>
@@ -199,6 +200,7 @@ function render(){document.getElementById('printTitle').textContent='派件表 '
       ${p.photo?`<img class="thumb" src="${p.photo}">`:''}
     </div>
     <div class="actions">
+      ${p.addrZh||p.addrEn?`<button class="btn gray" onclick="navTo('${p.id}')">🧭 導航</button>`:''}
       ${p.status!=='done'?`<button class="btn green" onclick="openSign('${p.id}')">簽收</button>`:''}
       ${p.status==='pending'?`<button class="btn red" onclick="openFail('${p.id}')">未能完成</button>`:''}
       ${p.status!=='pending'?`<button class="btn gray" onclick="resetStatus('${p.id}')">改回待配送</button>`:''}
@@ -259,7 +261,7 @@ function handleScanResult(text){
     if(!num)return;
     closeScan();
     const p=addParcel(num);
-    if(p&&confirm('已加入：'+num+'\n要現在填收件人／地址嗎？'))openEdit(p.id);
+    if(p)openEdit(p.id);
   }
 }
 let scanStream=null, scanTimer=null, scanBusy=false;
@@ -346,6 +348,19 @@ function parseLabelText(text){
   if(!phone){m=flat.match(/\b(886\d{9}|09\d{8})\b/);if(m)phone=m[1];}
   return {num,name,addr,phone};
 }
+document.getElementById('ocrFill').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  alert('辨識中，請稍等幾秒…');
+  try{
+    const {data}=await Tesseract.recognize(f,'eng');
+    const r=parseLabelText(data.text);
+    if(r.name){document.getElementById('fNameEn').value=r.name;document.getElementById('fNameZh').value=translateName(r.name);}
+    if(r.addr){document.getElementById('fAddrEn').value=r.addr;document.getElementById('fAddrZh').value=translateAddrLocal(r.addr);}
+    if(r.phone)document.getElementById('fPhone').value=r.phone;
+    if(!r.name&&!r.addr&&!r.phone)alert('辨識不到姓名地址，請拍正一點再試');
+  }catch(err){alert('辨識失敗：'+err.message);}
+  e.target.value='';
+};
 document.getElementById('ocrPhoto').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   alert('辨識中，請稍等幾秒…');
@@ -480,6 +495,18 @@ async function translateAddr(){const en=val('fAddrEn');if(!en){alert('先填英�
   try{const r=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(en)+'&langpair=en|zh-TW');
     const j=await r.json();document.getElementById('fAddrZh').value=j.responseData.translatedText;}
   catch(e){alert('翻譯失敗，請確認網路');}}
+function navTo(id){
+  const p=parcels.find(x=>x.id===id);if(!p)return;
+  const q=encodeURIComponent(p.addrZh||p.addrEn);
+  window.open('https://www.google.com/maps/dir/?api=1&destination='+q,'_blank');
+}
+function routeAll(){
+  const day=dayParcels().filter(p=>p.status!=='done'&&(p.addrZh||p.addrEn));
+  if(!day.length){alert('今天沒有待配送且有地址的包裹');return;}
+  const dest=encodeURIComponent(day[day.length-1].addrZh||day[day.length-1].addrEn);
+  const way=day.slice(0,-1).map(p=>encodeURIComponent(p.addrZh||p.addrEn)).join('|');
+  window.open('https://www.google.com/maps/dir/?api=1&destination='+dest+(way?'&waypoints='+way:''),'_blank');
+}
 function openSign(id){actId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fSigner').value=p.signer||p.nameZh||'';
   document.getElementById('sDue').value=p.due;document.getElementById('sPaid').value=p.paid||p.due;
