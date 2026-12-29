@@ -52,7 +52,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 .thumb{max-width:100%;border-radius:10px;margin-top:8px}
 .tabs{display:flex;gap:8px;margin-bottom:12px}.tabs .btn{flex:1}
 .exportbar{display:flex;gap:8px;padding:0 12px 14px}.exportbar .btn{flex:1;padding:12px 4px}
-@media print{body{padding:0;background:#fff}header,.stats,.toolbar,.chips,.exportbar,#scanBar,.actions,.modal{display:none!important}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}}
+@media print{#printTitle{display:block!important}body{padding:0;background:#fff}header,.stats,.toolbar,.chips,.exportbar,#scanBar,.actions,.modal{display:none!important}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -76,11 +76,11 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 <div class="exportbar">
   <button class="btn gray" onclick="exportCSV()">匯出 CSV</button>
   <button class="btn gray" onclick="exportExcel()">匯出 Excel</button>
-  <button class="btn gray" onclick="window.print()">PDF 列印</button>
+  <button class="btn gray" onclick="exportPDF()">匯出 PDF</button>
   <button class="btn gray" onclick="document.getElementById('importFile').click()">匯入</button>
   <input type="file" id="importFile" accept=".csv" hidden>
 </div>
-<div id="list"></div>
+<h2 id="printTitle" style="display:none"></h2><div id="list"></div>
 <div id="scanBar">
   <button id="scanBtn1" onclick="openScan('code128')">📷 掃一維條碼</button>
   <button id="scanBtn2" onclick="openScan('pdf417')">🔲 掃二維條碼</button>
@@ -167,7 +167,7 @@ document.querySelectorAll('#filterChips .chip').forEach(c=>c.onclick=()=>{
 const STATUS={pending:'待配送',done:'已簽收',fail:'未能完成'};
 function dayParcels(){return parcels.filter(p=>p.date===curDate).sort((a,b)=>a.seq-b.seq);}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function render(){
+function render(){document.getElementById('printTitle').textContent='派件表 '+curDate+'（共 '+dayParcels().length+' 件）';
   const d=new Date(curDate+'T00:00:00');
   document.getElementById('todayLabel').textContent=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日（'+'日一二三四五六'[d.getDay()]+'）';
   const day=dayParcels();
@@ -192,7 +192,7 @@ function render(){
       ${p.status==='done'?`✍️ ${esc(p.signer||'')} ${p.signTime||''}<br>`:''}
       ${p.status==='fail'?`⚠️ ${esc(p.reason||'')} ${esc(p.failNote||'')}<br>`:''}
       ${p.note?`📝 ${esc(p.note)}`:''}
-      ${p.signature?`<img class="thumb" src="${p.signature}">`:''}
+      
       ${p.photo?`<img class="thumb" src="${p.photo}">`:''}
     </div>
     <div class="actions">
@@ -437,25 +437,12 @@ function openSign(id){actId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fSigner').value=p.signer||p.nameZh||'';
   document.getElementById('sDue').value=p.due;document.getElementById('sPaid').value=p.paid||p.due;
   photoData='';document.getElementById('signPhotoPreview').style.display='none';
-  clearSig();signTab('sig');document.getElementById('signModal').classList.add('open');}
+  signTab('sig');document.getElementById('signModal').classList.add('open');}
 function signTab(m){signMode=m;
-  document.getElementById('sigPane').style.display=m==='sig'?'':'none';
+  
   document.getElementById('photoPane').style.display=m==='photo'?'':'none';
   document.getElementById('tabSig').className='btn '+(m==='sig'?'blue':'gray');
   document.getElementById('tabPhoto').className='btn '+(m==='photo'?'blue':'gray');}
-const canvas=document.getElementById('sigCanvas'),ctx=canvas.getContext('2d');
-let drawing=false,hasSig=false;
-function sigPos(e){const r=canvas.getBoundingClientRect(),t=e.touches?e.touches[0]:e;
-  return{x:(t.clientX-r.left)*canvas.width/r.width,y:(t.clientY-r.top)*canvas.height/r.height};}
-function sigStart(e){drawing=true;hasSig=true;const p=sigPos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);}
-function sigMove(e){if(!drawing)return;const p=sigPos(e);ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.lineTo(p.x,p.y);ctx.stroke();}
-canvas.addEventListener('touchstart',e=>{e.preventDefault();sigStart(e);},{passive:false});
-canvas.addEventListener('touchmove',e=>{e.preventDefault();sigMove(e);},{passive:false});
-canvas.addEventListener('touchend',()=>drawing=false);
-canvas.addEventListener('mousedown',sigStart);
-canvas.addEventListener('mousemove',sigMove);
-canvas.addEventListener('mouseup',()=>drawing=false);
-function clearSig(){ctx.clearRect(0,0,canvas.width,canvas.height);hasSig=false;}
 document.getElementById('signPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;
   const img=new Image();img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,1000/img.width);
     c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
@@ -463,7 +450,7 @@ document.getElementById('signPhoto').onchange=e=>{const f=e.target.files[0];if(!
     const pv=document.getElementById('signPhotoPreview');pv.src=photoData;pv.style.display='';};
   img.src=URL.createObjectURL(f);};
 function confirmSign(){const p=parcels.find(x=>x.id===actId);
-  if(signMode==='sig'&&hasSig)p.signature=canvas.toDataURL('image/png');
+  
   if(signMode==='photo'&&photoData)p.photo=photoData;
   p.status='done';p.signer=val('fSigner');p.due=val('sDue');p.paid=val('sPaid');
   const n=new Date();p.signTime=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
@@ -478,6 +465,12 @@ function rows(){return dayParcels().map((p,i)=>[i+1,p.date,p.num,p.nameEn,p.name
 function totals(){const d=dayParcels();return['總計','','共'+d.length+'件','','','','','已簽收'+d.filter(p=>p.status==='done').length+'件／未完成'+d.filter(p=>p.status==='fail').length+'件','',d.reduce((s,p)=>s+(+p.due||0),0),d.reduce((s,p)=>s+(+p.paid||0),0),'','',''];}
 function download(name,content,type){const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();}
+function exportPDF(){
+  filter='all';document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.f==='all'));
+  render();
+  document.title='派件表 '+curDate;
+  setTimeout(()=>window.print(),100);
+}
 function exportCSV(){const csv=[HEAD,...rows(),totals()].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
   download('派件簿-'+curDate+'.csv','\ufeff'+csv,'text/csv;charset=utf-8');}
 function exportExcel(){const day=dayParcels();
