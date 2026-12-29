@@ -36,7 +36,9 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 .btn.gray{background:#e4e6eb;color:#1c1e21}.btn.blue{background:#1a73e8;color:#fff}
 .btn.small{padding:6px 10px;font-size:14px}
 .empty{text-align:center;color:#65676b;padding:48px 20px;font-size:16px;line-height:1.7}
-#scanBtn{position:fixed;left:16px;right:16px;bottom:18px;background:#1a73e8;color:#fff;border:none;border-radius:16px;padding:18px;font-size:20px;font-weight:700;box-shadow:0 4px 14px rgba(26,115,232,.4);z-index:6}
+#scanBar{position:fixed;left:12px;right:12px;bottom:16px;display:flex;gap:10px;z-index:6}
+#scanBar button{flex:1;border:none;border-radius:16px;padding:17px 4px;font-size:18px;font-weight:700;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#scanBtn1{background:#1a73e8}#scanBtn2{background:#7b1fa2}
 .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;align-items:flex-end}
 .modal.open{display:flex}
 .sheet{background:#fff;width:100%;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px 28px}
@@ -50,7 +52,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 .thumb{max-width:100%;border-radius:10px;margin-top:8px}
 .tabs{display:flex;gap:8px;margin-bottom:12px}.tabs .btn{flex:1}
 .exportbar{display:flex;gap:8px;padding:0 12px 14px}.exportbar .btn{flex:1;padding:12px 4px}
-@media print{body{padding:0;background:#fff}header,.stats,.toolbar,.chips,.exportbar,#scanBtn,.actions,.modal{display:none!important}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}}
+@media print{body{padding:0;background:#fff}header,.stats,.toolbar,.chips,.exportbar,#scanBar,.actions,.modal{display:none!important}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -79,12 +81,17 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   <input type="file" id="importFile" accept=".csv" hidden>
 </div>
 <div id="list"></div>
-<button id="scanBtn" onclick="openScan()">📷 掃描包裹</button>
+<div id="scanBar">
+  <button id="scanBtn1" onclick="openScan('code128')">📷 掃一維條碼</button>
+  <button id="scanBtn2" onclick="openScan('pdf417')">🔲 掃二維條碼</button>
+</div>
 
 <div class="modal" id="scanModal"><div class="sheet">
-  <h2>掃描 FedEx 條碼</h2><div id="reader"></div>
+  <h2 id="scanTitle">掃描條碼</h2><div id="reader"></div>
   <p style="color:#65676b;font-size:14px">對準面單上 TRK# 下方的長條碼（Code 128），掃到後自動取最後 12 碼。</p>
-  <div class="foot"><button class="btn gray" onclick="manualAdd()">手動輸入</button>
+  <div class="foot"><button class="btn gray" onclick="document.getElementById('scanPhoto').click()">拍照辨識</button>
+  <input type="file" id="scanPhoto" accept="image/*" capture="environment" hidden>
+  <button class="btn gray" onclick="manualAdd()">手動輸入</button>
   <button class="btn red" onclick="closeScan()">關閉</button></div>
 </div></div>
 
@@ -207,16 +214,60 @@ function addParcel(num){
 }
 function extract12(raw){const d=String(raw).replace(/\D/g,'');
   if(d.length===34)return d.slice(-12);if(d.length===12)return d;return null;}
-async function openScan(){
+let scanType='code128';
+function parsePDF417(text){
+  // FedEx PDF417：欄位以 GS(\x1d) 分隔，28Z 開頭欄位前 12 碼是貨號
+  const fields=text.split(/[\x1d\x1e]/);
+  let num=null,name='',addr='';
+  for(const f of fields){
+    if(f.startsWith('28Z')){ const d=f.slice(3).replace(/\D/g,''); if(d.length>=12) num=d.slice(0,12); }
+  }
+  if(!num){ const m=text.match(/\d{12}/); if(m) num=m[0]; }
+  // 姓名與地址在含 KG 的欄位之後：...KG, N, 地址, 城市, , 姓名
+  const kgIdx=fields.findIndex(f=>/KG$/.test(f.trim()));
+  if(kgIdx>=0){
+    addr=[fields[kgIdx+2],fields[kgIdx+3]].filter(Boolean).join(', ').trim();
+    name=(fields[kgIdx+6]||'').trim();
+  }
+  return {num,name,addr};
+}
+function handleScanResult(text){
+  if(scanType==='pdf417'){
+    const r=parsePDF417(text);
+    if(!r.num){alert('二維條碼讀到了，但找不到貨號');return;}
+    closeScan();
+    const p=addParcel(r.num);
+    if(p){ if(r.name)p.nameEn=r.name; if(r.addr)p.addrEn=r.addr; persist(p); render(); openEdit(p.id); }
+  }else{
+    const num=extract12(text);
+    if(!num)return;
+    closeScan();
+    const p=addParcel(num);
+    if(p&&confirm('已加入：'+num+'\n要現在填收件人／地址嗎？'))openEdit(p.id);
+  }
+}
+async function openScan(type){
+  scanType=type;
+  document.getElementById('scanTitle').textContent=type==='pdf417'?'掃描二維條碼（PDF417）':'掃描一維條碼（Code 128）';
   document.getElementById('scanModal').classList.add('open');
   try{
-    scanner=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128]});
-    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:300,height:120},aspectRatio:1.6},
-      text=>{const num=extract12(text);if(!num)return;closeScan();
-        const p=addParcel(num);
-        if(p&&confirm('已加入：'+num+'\n要現在填收件人／地址嗎？'))openEdit(p.id);},()=>{});
-  }catch(e){alert('相機開啟失敗，請確認已允許相機權限，或改用手動輸入。');}
+    const fmt=type==='pdf417'?Html5QrcodeSupportedFormats.PDF_417:Html5QrcodeSupportedFormats.CODE_128;
+    scanner=new Html5Qrcode('reader',{formatsToSupport:[fmt],
+      experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+    await scanner.start({facingMode:'environment'},
+      {fps:15,qrbox:type==='pdf417'?{width:340,height:200}:{width:340,height:140}},
+      text=>handleScanResult(text),()=>{});
+  }catch(e){alert('相機開啟失敗，請確認已允許相機權限，或改用拍照辨識／手動輸入。');}
 }
+document.getElementById('scanPhoto').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const fmt=scanType==='pdf417'?Html5QrcodeSupportedFormats.PDF_417:Html5QrcodeSupportedFormats.CODE_128;
+    const tmp=new Html5Qrcode('reader',{formatsToSupport:[fmt]});
+    const text=await tmp.scanFile(f,false);
+    handleScanResult(text);
+  }catch(err){alert('照片辨識不到，請拍正一點、條碼佔滿畫面再試');}
+};
 async function closeScan(){document.getElementById('scanModal').classList.remove('open');
   if(scanner){try{await scanner.stop();}catch(e){}scanner=null;}}
 function manualAdd(){closeScan();
