@@ -326,21 +326,24 @@ function parseLabelText(text){
   const lines=text.split(/\n/).map(l=>l.trim()).filter(Boolean);
   let num=null,name='',addr='',phone='';
   const flat=text.replace(/\s+/g,' ');
-  let m=flat.match(/TRK#?\s*(\d{4})[\s-]?(\d{4})[\s-]?(\d{4})/i);
+  let m=flat.match(/TRK#?\s*(?:\d{4}\s*)?(\d{4})[\s-](\d{4})[\s-](\d{4})/i);
   if(m)num=m[1]+m[2]+m[3];
   if(!num){m=flat.match(/\b(\d{4}) (\d{4}) (\d{4})\b/);if(m)num=m[1]+m[2]+m[3];}
   const toIdx=lines.findIndex(l=>/^TO\b/i.test(l));
   if(toIdx>=0){
     name=lines[toIdx].replace(/^TO\s*/i,'').trim();
     const addrLines=[];
-    for(let i=toIdx+1;i<lines.length&&addrLines.length<3;i++){
-      if(/TRK|INTL|FedEx|REF:|INV:|PO:|DEPT/i.test(lines[i]))break;
-      addrLines.push(lines[i]);
+    for(let i=toIdx+1;i<lines.length;i++){
+      const l=lines[i];
+      if(/^(INV|PO|DEPT|REF)[:.]/i.test(l))break;
+      if(/^(886\d{9}|09\d{8})$/.test(l.replace(/\s/g,''))){phone=l.replace(/\s/g,'');break;}
+      if(/REF:/i.test(l))break;
+      addrLines.push(l.replace(/\s*REF:.*$/i,''));
+      if(addrLines.length>=3)break;
     }
     addr=addrLines.join(', ');
   }
-  m=flat.match(/\b(886\d{9}|09\d{8})\b/);
-  if(m)phone=m[1];
+  if(!phone){m=flat.match(/\b(886\d{9}|09\d{8})\b/);if(m)phone=m[1];}
   return {num,name,addr,phone};
 }
 document.getElementById('ocrPhoto').onchange=async e=>{
