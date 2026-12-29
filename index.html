@@ -111,7 +111,6 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   <label>電話</label><input type="text" id="fPhone" inputmode="tel">
   <label>英文地址</label><textarea id="fAddrEn" rows="2"></textarea>
   <label>中文地址</label><textarea id="fAddrZh" rows="2"></textarea>
-  <button class="btn gray small" style="margin-top:8px" onclick="autoTranslate()">🌐 自動翻譯姓名＋地址</button>
   <div class="row">
     <div><label>應收金額</label><input type="number" id="fDue" inputmode="numeric"></div>
     <div><label>實收金額</label><input type="number" id="fPaid" inputmode="numeric"></div>
@@ -393,7 +392,7 @@ const PLACE = {
 };
 const ADDR_WORD = {
 'ROAD':'路','RD':'路','STREET':'街','ST':'街','AVENUE':'大道','AVE':'大道','BOULEVARD':'大道','BLVD':'大道',
-'LANE':'巷','LN':'巷','ALLEY':'弄','SECTION':'段','SEC':'段','NUMBER':'號','NO':'號','FLOOR':'樓','FL':'樓',
+'LANE':'巷','ALY':'弄','BEIDA':'北大','LN':'巷','ALLEY':'弄','SECTION':'段','SEC':'段','NUMBER':'號','NO':'號','FLOOR':'樓','FL':'樓',
 'ROOM':'室','RM':'室','DISTRICT':'區','DIST':'區','CITY':'市','COUNTY':'縣','TOWNSHIP':'鄉','TOWN':'鎮',
 'VILLAGE':'村','BUILDING':'大樓','BLDG':'大樓','CENTER':'中心','CENTRE':'中心','PARK':'園區',
 'INDUSTRIAL':'工業','SCIENCE':'科學','TECHNOLOGY':'科技','AIRPORT':'機場','STATION':'車站','PORT':'港',
@@ -466,16 +465,12 @@ async function translateOnline(text){
   return j.responseData.translatedText;
 }
 async function autoTranslate(){
-  const nameEn = val('fNameEn'), addrEn = val('fAddrEn');
-  if(nameEn && !val('fNameZh')) document.getElementById('fNameZh').value = translateName(nameEn);
-  if(addrEn && !val('fAddrZh')){
-    let zh = translateAddrLocal(addrEn);
-    // 還剩很多英文就用線上補翻
-    if((zh.match(/[A-Za-z]{3,}/g)||[]).length >= 2 && navigator.onLine){
-      try{ zh = await translateOnline(addrEn); }catch(e){}
-    }
-    document.getElementById('fAddrZh').value = zh;
-  }
+  const nameEn=val('fNameEn'),addrEn=val('fAddrEn');
+  if(nameEn){try{document.getElementById('fNameZh').value=translateName(nameEn);}catch(e){}}
+  if(addrEn){try{let zh=translateAddrLocal(addrEn);
+    if((zh.match(/[A-Za-z]{3,}/g)||[]).length>=2&&navigator.onLine){
+      try{const on=await translateOnline(addrEn);if(on)zh=on;}catch(e){}}
+    document.getElementById('fAddrZh').value=zh;}catch(e){}}
 }
 
 async function translateAddr(){const en=val('fAddrEn');if(!en){alert('先填英文地址');return;}
@@ -533,7 +528,7 @@ function exportExcel(){const day=dayParcels();
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
   const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.phone||''),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
     p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
-  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v31</div>
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v32</div>
 </body></html>`;
   download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
 document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
@@ -546,6 +541,6 @@ document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(
     render();alert('匯入完成，新增 '+added+' 件');});};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v31</div>
+<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v32</div>
 </body>
 </html>
