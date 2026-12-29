@@ -116,8 +116,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
     <div><label>應收金額</label><input type="number" id="fDue" inputmode="numeric"></div>
     <div><label>實收金額</label><input type="number" id="fPaid" inputmode="numeric"></div>
   </div>
-  <label>診斷（原始解碼內容）</label><textarea id="diagRaw" rows="4" readonly style="font-size:12px"></textarea>
-  <label>備註</label><input type="text" id="fNote">
+    <label>備註</label><input type="text" id="fNote">
   <div class="foot"><button class="btn gray" onclick="closeModal('editModal')">取消</button>
   <button class="btn blue" onclick="saveEdit()">儲存</button></div>
 </div></div>
@@ -146,8 +145,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 <div class="modal" id="failModal"><div class="sheet">
   <h2>未能完成送貨</h2><label>原因</label>
   <select id="fReason"><option>無人接聽</option><option>地址錯誤</option><option>客戶拒收</option><option>改期配送</option><option>其他</option></select>
-  <label>診斷（原始解碼內容）</label><textarea id="diagRaw" rows="4" readonly style="font-size:12px"></textarea>
-  <label>備註</label><input type="text" id="fFailNote">
+    <label>備註</label><input type="text" id="fFailNote">
   <div class="foot"><button class="btn gray" onclick="closeModal('failModal')">取消</button>
   <button class="btn red" onclick="confirmFail()">確認</button></div>
 </div></div>
@@ -325,7 +323,7 @@ function openEdit(id){editId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fPhone').value=p.phone||'';document.getElementById('fAddrEn').value=p.addrEn;document.getElementById('fAddrZh').value=p.addrZh;
   document.getElementById('fDue').value=p.due;document.getElementById('fPaid').value=p.paid;
   document.getElementById('fNote').value=p.note;
-  document.getElementById('diagRaw').value=window._lastRaw||'';document.getElementById('editModal').classList.add('open');}
+  document.getElementById('editModal').classList.add('open');}
 function saveEdit(){const p=parcels.find(x=>x.id===editId);
   const num=extract12(document.getElementById('fNum').value);
   if(!num){alert('貨物號碼需要 12 碼');return;}
@@ -538,7 +536,7 @@ function exportExcel(){const day=dayParcels();
   const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
   const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.phone||''),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
     p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
-  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v28</div>
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table><div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v29</div>
 </body></html>`;
   download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
 document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
@@ -551,6 +549,6 @@ document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(
     render();alert('匯入完成，新增 '+added+' 件');});};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v28</div>
+<div style="position:fixed;right:8px;bottom:84px;color:#bbb;font-size:11px;z-index:1;pointer-events:none">v29</div>
 </body>
 </html>
