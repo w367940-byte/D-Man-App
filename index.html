@@ -6,7 +6,8 @@
 <title>派件簿</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1a73e8">
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f4f7;color:#1c1e21;padding-bottom:96px}
@@ -87,7 +88,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
 </div>
 
 <div class="modal" id="scanModal"><div class="sheet">
-  <h2 id="scanTitle">掃描條碼</h2><div id="reader"></div>
+  <h2 id="scanTitle">掃描條碼</h2><video id="reader" style="width:100%;border-radius:12px;background:#000" playsinline muted></video>
   <p style="color:#65676b;font-size:14px">對準面單上 TRK# 下方的長條碼（Code 128），掃到後自動取最後 12 碼。</p>
   <div class="foot"><button class="btn gray" onclick="document.getElementById('scanPhoto').click()">拍照辨識</button>
   <input type="file" id="scanPhoto" accept="image/*" capture="environment" hidden>
@@ -214,7 +215,7 @@ function addParcel(num){
 }
 function extract12(raw){const d=String(raw).replace(/\D/g,'');
   if(d.length===34)return d.slice(-12);if(d.length===12)return d;return null;}
-let scanType='code128';
+let scanType='code128', scannerControls=null;
 function parsePDF417(text){
   // FedEx PDF417：欄位以 GS(\x1d) 分隔，28Z 開頭欄位前 12 碼是貨號
   const fields=text.split(/[\x1d\x1e]/);
@@ -251,25 +252,31 @@ async function openScan(type){
   document.getElementById('scanTitle').textContent=type==='pdf417'?'掃描二維條碼（PDF417）':'掃描一維條碼（Code 128）';
   document.getElementById('scanModal').classList.add('open');
   try{
-    const fmt=type==='pdf417'?Html5QrcodeSupportedFormats.PDF_417:Html5QrcodeSupportedFormats.CODE_128;
-    scanner=new Html5Qrcode('reader',{formatsToSupport:[fmt],
-      experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-    await scanner.start({facingMode:'environment'},
-      {fps:15,qrbox:type==='pdf417'?{width:340,height:200}:{width:340,height:140}},
-      text=>handleScanResult(text),()=>{});
-  }catch(e){alert('相機開啟失敗，請確認已允許相機權限，或改用拍照辨識／手動輸入。');}
+    const hints=new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
+      [type==='pdf417'?ZXing.BarcodeFormat.PDF_417:ZXing.BarcodeFormat.CODE_128]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    scanner=new ZXingBrowser.BrowserMultiFormatReader(hints,{delayBetweenScanAttempts:80});
+    const devices=await ZXingBrowser.BrowserCodeReader.listVideoInputDevices();
+    const back=devices.find(d=>/back|rear|environment|後/i.test(d.label))||devices[devices.length-1];
+    scannerControls=await scanner.decodeFromVideoDevice(back?back.deviceId:undefined,'reader',
+      (result,err)=>{ if(result) handleScanResult(result.getText()); });
+  }catch(e){alert('相機開啟失敗：'+e.message+'\n請確認用 Safari 開啟並允許相機，或改用拍照辨識。');}
 }
 document.getElementById('scanPhoto').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
-    const fmt=scanType==='pdf417'?Html5QrcodeSupportedFormats.PDF_417:Html5QrcodeSupportedFormats.CODE_128;
-    const tmp=new Html5Qrcode('reader',{formatsToSupport:[fmt]});
-    const text=await tmp.scanFile(f,false);
-    handleScanResult(text);
-  }catch(err){alert('照片辨識不到，請拍正一點、條碼佔滿畫面再試');}
+    const hints=new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
+      [scanType==='pdf417'?ZXing.BarcodeFormat.PDF_417:ZXing.BarcodeFormat.CODE_128]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    const reader=new ZXingBrowser.BrowserMultiFormatReader(hints);
+    const result=await reader.decodeFromImageUrl(URL.createObjectURL(f));
+    handleScanResult(result.getText());
+  }catch(err){alert('照片辨識不到，請拍正一點、條碼佔滿畫面、不要反光再試');}
 };
 async function closeScan(){document.getElementById('scanModal').classList.remove('open');
-  if(scanner){try{await scanner.stop();}catch(e){}scanner=null;}}
+  if(scannerControls){try{scannerControls.stop();}catch(e){}scannerControls=null;} scanner=null;}
 function manualAdd(){closeScan();
   const raw=prompt('輸入貨物號碼（12 碼，或貼上 34 碼自動取最後 12 碼）');if(!raw)return;
   const num=extract12(raw);if(!num){alert('號碼格式不對，需要 12 碼或 34 碼數字');return;}

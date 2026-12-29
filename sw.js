@@ -1,5 +1,5 @@
-const CACHE='parcel-app-v1';
-const ASSETS=['./','./index.html','https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'];
+const CACHE='parcel-app-v2';
+const ASSETS=['./','./index.html','https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js','https://unpkg.com/@zxing/browser@0.1.5/umd/zxing-browser.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(clients.claim());});
 self.addEventListener('fetch',e=>{
