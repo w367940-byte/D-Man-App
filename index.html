@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>派件簿</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1a73e8">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f4f7;color:#1c1e21;padding-bottom:96px}
+header{background:#1a73e8;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-top:2px}
+.stats{display:flex;gap:8px;padding:12px}
+.stat{flex:1;background:#fff;border-radius:12px;padding:10px 4px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.stat b{display:block;font-size:22px}.stat span{font-size:12px;color:#65676b}
+.toolbar{display:flex;gap:8px;padding:0 12px 12px;flex-wrap:wrap}
+.toolbar input[type=search]{flex:1;min-width:140px;padding:10px 12px;border:1px solid #ccd0d5;border-radius:10px;font-size:16px}
+.toolbar input[type=date]{padding:9px;border:1px solid #ccd0d5;border-radius:10px;font-size:15px}
+.chips{display:flex;gap:8px;padding:0 12px 12px;overflow-x:auto}
+.chip{border:1px solid #ccd0d5;background:#fff;border-radius:999px;padding:7px 16px;font-size:15px;white-space:nowrap}
+.chip.on{background:#1a73e8;color:#fff;border-color:#1a73e8}
+.card{background:#fff;margin:0 12px 10px;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08);border-left:6px solid #f5c33b}
+.card.done{border-left-color:#31a24c}.card.fail{border-left-color:#e41e3f}
+.card .top{display:flex;align-items:center;gap:8px}
+.seq{background:#e7f0fe;color:#1a73e8;font-weight:700;border-radius:8px;padding:2px 9px;font-size:15px}
+.num{font-size:19px;font-weight:700;letter-spacing:.5px;flex:1}
+.badge{font-size:13px;border-radius:999px;padding:3px 10px;color:#fff;background:#f5a623}
+.badge.done{background:#31a24c}.badge.fail{background:#e41e3f}
+.meta{font-size:15px;color:#3a3b3c;margin-top:6px;line-height:1.5;word-break:break-all}
+.meta .en{color:#65676b;font-size:13px}.amt{color:#b06000;font-weight:700}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{border:none;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600;cursor:pointer}
+.btn.green{background:#31a24c;color:#fff}.btn.red{background:#fde8ec;color:#c9183a}
+.btn.gray{background:#e4e6eb;color:#1c1e21}.btn.blue{background:#1a73e8;color:#fff}
+.btn.small{padding:6px 10px;font-size:14px}
+.empty{text-align:center;color:#65676b;padding:48px 20px;font-size:16px;line-height:1.7}
+#scanBtn{position:fixed;left:16px;right:16px;bottom:18px;background:#1a73e8;color:#fff;border:none;border-radius:16px;padding:18px;font-size:20px;font-weight:700;box-shadow:0 4px 14px rgba(26,115,232,.4);z-index:6}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;align-items:flex-end}
+.modal.open{display:flex}
+.sheet{background:#fff;width:100%;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px 28px}
+.sheet h2{margin:0 0 14px;font-size:19px}
+.sheet label{display:block;font-size:14px;color:#65676b;margin:12px 0 4px}
+.sheet input[type=text],.sheet input[type=number],.sheet select,.sheet textarea{width:100%;padding:11px 12px;border:1px solid #ccd0d5;border-radius:10px;font-size:16px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.sheet .foot{display:flex;gap:10px;margin-top:20px}.sheet .foot .btn{flex:1;padding:14px;font-size:16px}
+#reader{width:100%;border-radius:12px;overflow:hidden}
+#sigCanvas{width:100%;height:220px;border:2px dashed #ccd0d5;border-radius:12px;touch-action:none;background:#fff}
+.thumb{max-width:100%;border-radius:10px;margin-top:8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs .btn{flex:1}
+.exportbar{display:flex;gap:8px;padding:0 12px 14px}.exportbar .btn{flex:1;padding:12px 4px}
+@media print{body{padding:0;background:#fff}header,.stats,.toolbar,.chips,.exportbar,#scanBtn,.actions,.modal{display:none!important}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><h1>📦 派件簿</h1><div class="date" id="todayLabel"></div></header>
+<div class="stats">
+  <div class="stat"><b id="stTotal">0</b><span>總件數</span></div>
+  <div class="stat"><b id="stDone">0</b><span>已簽收</span></div>
+  <div class="stat"><b id="stFail">0</b><span>未完成</span></div>
+  <div class="stat"><b id="stCash">0</b><span>代收總額</span></div>
+</div>
+<div class="toolbar">
+  <input type="date" id="datePick">
+  <input type="search" id="searchBox" placeholder="搜尋貨號／姓名／地址">
+</div>
+<div class="chips" id="filterChips">
+  <button class="chip on" data-f="all">全部</button>
+  <button class="chip" data-f="pending">待配送</button>
+  <button class="chip" data-f="done">已簽收</button>
+  <button class="chip" data-f="fail">未能完成</button>
+</div>
+<div class="exportbar">
+  <button class="btn gray" onclick="exportCSV()">匯出 CSV</button>
+  <button class="btn gray" onclick="exportExcel()">匯出 Excel</button>
+  <button class="btn gray" onclick="window.print()">PDF 列印</button>
+  <button class="btn gray" onclick="document.getElementById('importFile').click()">匯入</button>
+  <input type="file" id="importFile" accept=".csv" hidden>
+</div>
+<div id="list"></div>
+<button id="scanBtn" onclick="openScan()">📷 掃描包裹</button>
+
+<div class="modal" id="scanModal"><div class="sheet">
+  <h2>掃描 FedEx 條碼</h2><div id="reader"></div>
+  <p style="color:#65676b;font-size:14px">對準面單上 TRK# 下方的長條碼（Code 128），掃到後自動取最後 12 碼。</p>
+  <div class="foot"><button class="btn gray" onclick="manualAdd()">手動輸入</button>
+  <button class="btn red" onclick="closeScan()">關閉</button></div>
+</div></div>
+
+<div class="modal" id="editModal"><div class="sheet">
+  <h2>包裹資料</h2>
+  <label>貨物號碼（12 碼）</label><input type="text" id="fNum" inputmode="numeric">
+  <div class="row">
+    <div><label>收件人（英文）</label><input type="text" id="fNameEn" placeholder="HUANG YISHAN"></div>
+    <div><label>收件人（中文）</label><input type="text" id="fNameZh" placeholder="黃宜姍"></div>
+  </div>
+  <label>英文地址</label><textarea id="fAddrEn" rows="2"></textarea>
+  <label>中文地址</label><textarea id="fAddrZh" rows="2"></textarea>
+  <button class="btn gray small" style="margin-top:8px" onclick="translateAddr()">🌐 線上翻譯地址（需網路）</button>
+  <div class="row">
+    <div><label>應收金額</label><input type="number" id="fDue" inputmode="numeric"></div>
+    <div><label>實收金額</label><input type="number" id="fPaid" inputmode="numeric"></div>
+  </div>
+  <label>備註</label><input type="text" id="fNote">
+  <div class="foot"><button class="btn gray" onclick="closeModal('editModal')">取消</button>
+  <button class="btn blue" onclick="saveEdit()">儲存</button></div>
+</div></div>
+
+<div class="modal" id="signModal"><div class="sheet">
+  <h2>簽收</h2>
+  <div class="tabs">
+    <button class="btn blue" id="tabSig" onclick="signTab('sig')">✍️ 手寫簽名</button>
+    <button class="btn gray" id="tabPhoto" onclick="signTab('photo')">📷 拍照</button>
+  </div>
+  <div id="sigPane"><canvas id="sigCanvas" width="800" height="440"></canvas>
+    <button class="btn gray small" style="margin-top:8px" onclick="clearSig()">清除重簽</button></div>
+  <div id="photoPane" style="display:none">
+    <input type="file" id="signPhoto" accept="image/*" capture="environment">
+    <img class="thumb" id="signPhotoPreview" style="display:none">
+  </div>
+  <label>簽收人姓名</label><input type="text" id="fSigner">
+  <div class="row">
+    <div><label>應收金額</label><input type="number" id="sDue" inputmode="numeric"></div>
+    <div><label>實收金額</label><input type="number" id="sPaid" inputmode="numeric"></div>
+  </div>
+  <div class="foot"><button class="btn gray" onclick="closeModal('signModal')">取消</button>
+  <button class="btn green" onclick="confirmSign()">確認簽收</button></div>
+</div></div>
+
+<div class="modal" id="failModal"><div class="sheet">
+  <h2>未能完成送貨</h2><label>原因</label>
+  <select id="fReason"><option>無人接聽</option><option>地址錯誤</option><option>客戶拒收</option><option>改期配送</option><option>其他</option></select>
+  <label>備註</label><input type="text" id="fFailNote">
+  <div class="foot"><button class="btn gray" onclick="closeModal('failModal')">取消</button>
+  <button class="btn red" onclick="confirmFail()">確認</button></div>
+</div></div>
+
+<script>
+let db, parcels=[], curDate=todayStr(), filter='all', editId=null, actId=null, scanner=null, signMode='sig', photoData='';
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+const req=indexedDB.open('parcelApp',1);
+req.onupgradeneeded=e=>e.target.result.createObjectStore('parcels',{keyPath:'id'});
+req.onsuccess=e=>{db=e.target.result;loadAll();};
+function loadAll(){db.transaction('parcels').objectStore('parcels').getAll().onsuccess=e=>{parcels=e.target.result||[];render();};}
+function persist(p){db.transaction('parcels','readwrite').objectStore('parcels').put(p);}
+function removeP(id){db.transaction('parcels','readwrite').objectStore('parcels').delete(id);}
+document.getElementById('datePick').value=curDate;
+document.getElementById('datePick').onchange=e=>{curDate=e.target.value;render();};
+document.getElementById('searchBox').oninput=render;
+document.querySelectorAll('#filterChips .chip').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('#filterChips .chip').forEach(x=>x.classList.remove('on'));
+  c.classList.add('on');filter=c.dataset.f;render();});
+const STATUS={pending:'待配送',done:'已簽收',fail:'未能完成'};
+function dayParcels(){return parcels.filter(p=>p.date===curDate).sort((a,b)=>a.seq-b.seq);}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function render(){
+  const d=new Date(curDate+'T00:00:00');
+  document.getElementById('todayLabel').textContent=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日（'+'日一二三四五六'[d.getDay()]+'）';
+  const day=dayParcels();
+  document.getElementById('stTotal').textContent=day.length;
+  document.getElementById('stDone').textContent=day.filter(p=>p.status==='done').length;
+  document.getElementById('stFail').textContent=day.filter(p=>p.status==='fail').length;
+  document.getElementById('stCash').textContent=day.reduce((s,p)=>s+(+p.paid||0),0).toLocaleString();
+  const q=document.getElementById('searchBox').value.trim().toLowerCase();
+  const list=day.filter(p=>(filter==='all'||p.status===filter)&&(!q||(p.num+' '+p.nameEn+' '+p.nameZh+' '+p.addrEn+' '+p.addrZh).toLowerCase().includes(q)));
+  const el=document.getElementById('list');
+  if(!list.length){el.innerHTML='<div class="empty">這天還沒有包裹<br>按下方「掃描包裹」開始</div>';return;}
+  el.innerHTML=list.map((p,i)=>`
+  <div class="card ${p.status==='done'?'done':p.status==='fail'?'fail':''}">
+    <div class="top"><span class="seq">${i+1}</span><span class="num">${p.num}</span>
+      <span class="badge ${p.status==='done'?'done':p.status==='fail'?'fail':''}">${STATUS[p.status]}</span></div>
+    <div class="meta">
+      ${p.nameZh||p.nameEn?`👤 ${esc(p.nameZh)} ${p.nameEn?`<span class="en">${esc(p.nameEn)}</span>`:''}<br>`:''}
+      ${p.addrZh?`📍 ${esc(p.addrZh)}<br>`:''}
+      ${p.addrEn?`<span class="en">${esc(p.addrEn)}</span><br>`:''}
+      ${p.due?`<span class="amt">💰 應收 $${p.due}${p.paid?'／實收 $'+p.paid:''}</span><br>`:''}
+      ${p.status==='done'?`✍️ ${esc(p.signer||'')} ${p.signTime||''}<br>`:''}
+      ${p.status==='fail'?`⚠️ ${esc(p.reason||'')} ${esc(p.failNote||'')}<br>`:''}
+      ${p.note?`📝 ${esc(p.note)}`:''}
+      ${p.signature?`<img class="thumb" src="${p.signature}">`:''}
+      ${p.photo?`<img class="thumb" src="${p.photo}">`:''}
+    </div>
+    <div class="actions">
+      ${p.status!=='done'?`<button class="btn green" onclick="openSign('${p.id}')">簽收</button>`:''}
+      ${p.status==='pending'?`<button class="btn red" onclick="openFail('${p.id}')">未能完成</button>`:''}
+      ${p.status!=='pending'?`<button class="btn gray" onclick="resetStatus('${p.id}')">改回待配送</button>`:''}
+      <button class="btn gray" onclick="openEdit('${p.id}')">編輯</button>
+      <button class="btn gray small" onclick="move('${p.id}',-1)">↑</button>
+      <button class="btn gray small" onclick="move('${p.id}',1)">↓</button>
+      <button class="btn gray" onclick="delParcel('${p.id}')">刪除</button>
+    </div>
+  </div>`).join('');
+}
+function move(id,dir){const day=dayParcels(),i=day.findIndex(p=>p.id===id),j=i+dir;
+  if(j<0||j>=day.length)return;[day[i].seq,day[j].seq]=[day[j].seq,day[i].seq];
+  persist(day[i]);persist(day[j]);render();}
+function delParcel(id){if(confirm('確定刪除這筆包裹？')){parcels=parcels.filter(p=>p.id!==id);removeP(id);render();}}
+function resetStatus(id){const p=parcels.find(x=>x.id===id);p.status='pending';persist(p);render();}
+function addParcel(num){
+  if(parcels.some(p=>p.date===curDate&&p.num===num)){alert('這個號碼今天已存在：'+num);return null;}
+  const seq=Math.max(0,...dayParcels().map(p=>p.seq))+1;
+  const p={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),date:curDate,seq,num,
+    nameEn:'',nameZh:'',addrEn:'',addrZh:'',status:'pending',due:'',paid:'',note:'',
+    signer:'',signTime:'',signature:'',photo:'',reason:'',failNote:''};
+  parcels.push(p);persist(p);render();return p;
+}
+function extract12(raw){const d=String(raw).replace(/\D/g,'');
+  if(d.length===34)return d.slice(-12);if(d.length===12)return d;return null;}
+async function openScan(){
+  document.getElementById('scanModal').classList.add('open');
+  try{
+    scanner=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128]});
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:300,height:120},aspectRatio:1.6},
+      text=>{const num=extract12(text);if(!num)return;closeScan();
+        const p=addParcel(num);
+        if(p&&confirm('已加入：'+num+'\n要現在填收件人／地址嗎？'))openEdit(p.id);},()=>{});
+  }catch(e){alert('相機開啟失敗，請確認已允許相機權限，或改用手動輸入。');}
+}
+async function closeScan(){document.getElementById('scanModal').classList.remove('open');
+  if(scanner){try{await scanner.stop();}catch(e){}scanner=null;}}
+function manualAdd(){closeScan();
+  const raw=prompt('輸入貨物號碼（12 碼，或貼上 34 碼自動取最後 12 碼）');if(!raw)return;
+  const num=extract12(raw);if(!num){alert('號碼格式不對，需要 12 碼或 34 碼數字');return;}
+  const p=addParcel(num);if(p)openEdit(p.id);}
+function val(id){return document.getElementById(id).value.trim();}
+function openEdit(id){editId=id;const p=parcels.find(x=>x.id===id);
+  document.getElementById('fNum').value=p.num;
+  document.getElementById('fNameEn').value=p.nameEn;document.getElementById('fNameZh').value=p.nameZh;
+  document.getElementById('fAddrEn').value=p.addrEn;document.getElementById('fAddrZh').value=p.addrZh;
+  document.getElementById('fDue').value=p.due;document.getElementById('fPaid').value=p.paid;
+  document.getElementById('fNote').value=p.note;
+  document.getElementById('editModal').classList.add('open');}
+function saveEdit(){const p=parcels.find(x=>x.id===editId);
+  const num=extract12(document.getElementById('fNum').value);
+  if(!num){alert('貨物號碼需要 12 碼');return;}
+  Object.assign(p,{num,nameEn:val('fNameEn'),nameZh:val('fNameZh'),addrEn:val('fAddrEn'),addrZh:val('fAddrZh'),
+    due:val('fDue'),paid:val('fPaid'),note:val('fNote')});
+  persist(p);closeModal('editModal');render();}
+async function translateAddr(){const en=val('fAddrEn');if(!en){alert('先填英文地址');return;}
+  try{const r=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(en)+'&langpair=en|zh-TW');
+    const j=await r.json();document.getElementById('fAddrZh').value=j.responseData.translatedText;}
+  catch(e){alert('翻譯失敗，請確認網路');}}
+function openSign(id){actId=id;const p=parcels.find(x=>x.id===id);
+  document.getElementById('fSigner').value=p.signer||p.nameZh||'';
+  document.getElementById('sDue').value=p.due;document.getElementById('sPaid').value=p.paid||p.due;
+  photoData='';document.getElementById('signPhotoPreview').style.display='none';
+  clearSig();signTab('sig');document.getElementById('signModal').classList.add('open');}
+function signTab(m){signMode=m;
+  document.getElementById('sigPane').style.display=m==='sig'?'':'none';
+  document.getElementById('photoPane').style.display=m==='photo'?'':'none';
+  document.getElementById('tabSig').className='btn '+(m==='sig'?'blue':'gray');
+  document.getElementById('tabPhoto').className='btn '+(m==='photo'?'blue':'gray');}
+const canvas=document.getElementById('sigCanvas'),ctx=canvas.getContext('2d');
+let drawing=false,hasSig=false;
+function sigPos(e){const r=canvas.getBoundingClientRect(),t=e.touches?e.touches[0]:e;
+  return{x:(t.clientX-r.left)*canvas.width/r.width,y:(t.clientY-r.top)*canvas.height/r.height};}
+function sigStart(e){drawing=true;hasSig=true;const p=sigPos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);}
+function sigMove(e){if(!drawing)return;const p=sigPos(e);ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.lineTo(p.x,p.y);ctx.stroke();}
+canvas.addEventListener('touchstart',e=>{e.preventDefault();sigStart(e);},{passive:false});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();sigMove(e);},{passive:false});
+canvas.addEventListener('touchend',()=>drawing=false);
+canvas.addEventListener('mousedown',sigStart);
+canvas.addEventListener('mousemove',sigMove);
+canvas.addEventListener('mouseup',()=>drawing=false);
+function clearSig(){ctx.clearRect(0,0,canvas.width,canvas.height);hasSig=false;}
+document.getElementById('signPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  const img=new Image();img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,1000/img.width);
+    c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    photoData=c.toDataURL('image/jpeg',.8);
+    const pv=document.getElementById('signPhotoPreview');pv.src=photoData;pv.style.display='';};
+  img.src=URL.createObjectURL(f);};
+function confirmSign(){const p=parcels.find(x=>x.id===actId);
+  if(signMode==='sig'&&hasSig)p.signature=canvas.toDataURL('image/png');
+  if(signMode==='photo'&&photoData)p.photo=photoData;
+  p.status='done';p.signer=val('fSigner');p.due=val('sDue');p.paid=val('sPaid');
+  const n=new Date();p.signTime=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  persist(p);closeModal('signModal');render();}
+function openFail(id){actId=id;document.getElementById('failModal').classList.add('open');}
+function confirmFail(){const p=parcels.find(x=>x.id===actId);
+  p.status='fail';p.reason=val('fReason');p.failNote=val('fFailNote');
+  persist(p);closeModal('failModal');render();}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+const HEAD=['順序','日期','貨物號碼','收件人英文','收件人中文','英文地址','中文地址','狀態','簽收人','應收金額','實收金額','未能完成原因','備註','簽收時間'];
+function rows(){return dayParcels().map((p,i)=>[i+1,p.date,p.num,p.nameEn,p.nameZh,p.addrEn,p.addrZh,STATUS[p.status],p.signer,p.due,p.paid,p.reason,p.note,p.signTime]);}
+function totals(){const d=dayParcels();return['總計','','共'+d.length+'件','','','','','已簽收'+d.filter(p=>p.status==='done').length+'件／未完成'+d.filter(p=>p.status==='fail').length+'件','',d.reduce((s,p)=>s+(+p.due||0),0),d.reduce((s,p)=>s+(+p.paid||0),0),'','',''];}
+function download(name,content,type){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();}
+function exportCSV(){const csv=[HEAD,...rows(),totals()].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  download('派件簿-'+curDate+'.csv','\ufeff'+csv,'text/csv;charset=utf-8');}
+function exportExcel(){const day=dayParcels();
+  const tr=(cells,tag='td')=>'<tr>'+cells.map(c=>`<${tag} style="border:1px solid #999;padding:6px">${c}</${tag}>`).join('')+'</tr>';
+  const body=day.map((p,i)=>tr([i+1,p.date,p.num,esc(p.nameEn),esc(p.nameZh),esc(p.addrEn),esc(p.addrZh),STATUS[p.status],esc(p.signer),p.due,p.paid,esc(p.reason),esc(p.note),p.signTime,
+    p.signature?`<img src="${p.signature}" width="160">`:'',p.photo?`<img src="${p.photo}" width="160">`:''])).join('');
+  const html=`<html><head><meta charset="utf-8"></head><body><h2>派件簿 ${curDate}</h2><table>${tr([...HEAD,'簽名檔','簽收照片'],'th')}${body}${tr(totals())}</table></body></html>`;
+  download('派件簿-'+curDate+'.xls',html,'application/vnd.ms-excel');}
+document.getElementById('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  f.text().then(t=>{let added=0;
+    t.split(/\r?\n/).slice(1).forEach(line=>{
+      const c=line.split(',').map(s=>s.replace(/^"|"$/g,'').trim());
+      const num=extract12(c[0]||'');
+      if(num&&addParcel(num)){const p=parcels[parcels.length-1];
+        p.nameEn=c[1]||'';p.addrEn=c[2]||'';p.due=c[3]||'';persist(p);added++;}});
+    render();alert('匯入完成，新增 '+added+' 件');});};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
