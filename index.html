@@ -252,7 +252,7 @@ function handleScanResult(text){
     closeScan();
     let p=addParcel(r.num);
     if(!p)p=parcels.find(x=>x.date===curDate&&x.num===r.num);
-    if(p&&!r.name&&!r.addr){alert('有掃到貨號，但姓名地址沒解出來。原始內容前段：\n'+r.raw.replace(/[\x00-\x1f]/g,'|').slice(0,350));}
+    if(!r.addr){alert('地址沒解出來，原始內容：\n'+r.raw.replace(/[\u0000-\u001f\u241c-\u241f]/g,'|').slice(0,500));}
     if(p){ if(r.name){p.nameEn=r.name;p.nameZh=translateName(r.name);} if(r.addr){p.addrEn=r.addr;p.addrZh=translateAddrLocal(r.addr);} if(r.phone)p.phone=r.phone; persist(p); render(); openEdit(p.id); }
   }else{
     const num=extract12(text);
@@ -284,7 +284,7 @@ async function openScan(type){
         cv.width=v.videoWidth; cv.height=v.videoHeight;
         cx.drawImage(v,0,0);
         const img=cx.getImageData(0,0,cv.width,cv.height);
-        const hits=await ZXingWASM.readBarcodes(img,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true,maxNumberOfSymbols:1});
+        const hits=await ZXingWASM.readBarcodes(img,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:true,textMode:'Plain',maxNumberOfSymbols:1});
         if(hits.length&&hits[0].text) handleScanResult(hits[0].text);
       }catch(e){}
       scanBusy=false;
@@ -295,7 +295,7 @@ document.getElementById('scanPhoto').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
     const fmt=scanType==='pdf417'?'PDF417':'Code128';
-    const hits=await ZXingWASM.readBarcodes(f,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true});
+    const hits=await ZXingWASM.readBarcodes(f,{formats:[fmt],tryHarder:true,tryRotate:true,tryInvert:true,tryDownscale:true,textMode:'Plain'});
     if(hits.length&&hits[0].text) handleScanResult(hits[0].text);
     else alert('照片辨識不到，請拍正一點、條碼佔滿畫面、不要反光再試');
   }catch(err){alert('照片辨識失敗：'+err.message);}
