@@ -104,7 +104,7 @@ header h1{margin:0;font-size:20px}header .date{font-size:14px;opacity:.9;margin-
   </div>
   <label>英文地址</label><textarea id="fAddrEn" rows="2"></textarea>
   <label>中文地址</label><textarea id="fAddrZh" rows="2"></textarea>
-  <button class="btn gray small" style="margin-top:8px" onclick="translateAddr()">🌐 線上翻譯地址（需網路）</button>
+  <button class="btn gray small" style="margin-top:8px" onclick="autoTranslate()">🌐 自動翻譯姓名＋地址</button>
   <div class="row">
     <div><label>應收金額</label><input type="number" id="fDue" inputmode="numeric"></div>
     <div><label>實收金額</label><input type="number" id="fPaid" inputmode="numeric"></div>
@@ -237,7 +237,7 @@ function handleScanResult(text){
     if(!r.num){alert('二維條碼讀到了，但找不到貨號');return;}
     closeScan();
     const p=addParcel(r.num);
-    if(p){ if(r.name)p.nameEn=r.name; if(r.addr)p.addrEn=r.addr; persist(p); render(); openEdit(p.id); }
+    if(p){ if(r.name){p.nameEn=r.name;p.nameZh=translateName(r.name);} if(r.addr){p.addrEn=r.addr;p.addrZh=translateAddrLocal(r.addr);} persist(p); render(); openEdit(p.id); }
   }else{
     const num=extract12(text);
     if(!num)return;
@@ -281,13 +281,126 @@ function openEdit(id){editId=id;const p=parcels.find(x=>x.id===id);
   document.getElementById('fAddrEn').value=p.addrEn;document.getElementById('fAddrZh').value=p.addrZh;
   document.getElementById('fDue').value=p.due;document.getElementById('fPaid').value=p.paid;
   document.getElementById('fNote').value=p.note;
-  document.getElementById('editModal').classList.add('open');}
+  document.getElementById('editModal').classList.add('open'); autoTranslate();}
 function saveEdit(){const p=parcels.find(x=>x.id===editId);
   const num=extract12(document.getElementById('fNum').value);
   if(!num){alert('貨物號碼需要 12 碼');return;}
   Object.assign(p,{num,nameEn:val('fNameEn'),nameZh:val('fNameZh'),addrEn:val('fAddrEn'),addrZh:val('fAddrZh'),
     due:val('fDue'),paid:val('fPaid'),note:val('fNote')});
   persist(p);closeModal('editModal');render();}
+
+// ---------- 中文翻譯（對照表 + 線上 API） ----------
+const PLACE = {
+'TAIPEI':'台北','NEW TAIPEI':'新北','TAOYUAN':'桃園','TAICHUNG':'台中','TAINAN':'台南','KAOHSIUNG':'高雄',
+'KEELUNG':'基隆','HSINCHU':'新竹','CHIAYI':'嘉義','YILAN':'宜蘭','HUALIEN':'花蓮','TAITUNG':'台東',
+'NANTOU':'南投','CHANGHUA':'彰化','YUNLIN':'雲林','PINGTUNG':'屏東','MIAOLI':'苗栗','PENGHU':'澎湖',
+'KINMEN':'金門','LIENCHIANG':'連江','MATSU':'馬祖','TAIWAN':'台灣',
+'ZHONGZHENG':'中正','DATONG':'大同','ZHONGSHAN':'中山','SONGSHAN':'松山','DAAN':'大安','WANHU':'萬華','WANHUA':'萬華',
+'XINYI':'信義','SHILIN':'士林','BEITOU':'北投','NEIHU':'內湖','NANGANG':'南港','WENSHAN':'文山',
+'BANQIAO':'板橋','SANCHONG':'三重','ZHONGHE':'中和','YONGHE':'永和','XINZHUANG':'新莊','XINDIAN':'新店',
+'TUCHENG':'土城','LUZHOU':'蘆洲','XIZHI':'汐止','SHULIN':'樹林','TAMSUI':'淡水','SANXIA':'三峽','LINKOU':'林口',
+'ZHONGLI':'中壢','PINGZHEN':'平鎮','BADE':'八德','YANGMEI':'楊梅','LUKANG':'鹿港','DOULIU':'斗六','TOUFEN':'頭份',
+'FENGYUAN':'豐原','DONGSHI':'東勢','SHA LU':'沙鹿','SHALU':'沙鹿','WUQI':'梧棲','QINGSHUI':'清水','DALI':'大里',
+'TAIPING':'太平','WURI':'烏日','FENGJIA':'逢甲','XITUN':'西屯','NANTUN':'南屯','BEITUN':'北屯',
+'ZHONGXIAO':'忠孝','ZHONGHUA':'中華','ZHONGZHENG RD':'中正路','REN AI':'仁愛','RENAI':'仁愛','XINYI RD':'信義路',
+'HE PING':'和平','HEPING':'和平','MINQUAN':'民權','MINSHENG':'民生','NANJING':'南京','SONGJIANG':'松江',
+'JIANGUO':'建國','FUXING':'復興','DUNHUA':'敦化','GUANGFU':'光復','YONGKANG':'永康','ROOSEVELT':'羅斯福',
+'XINHAI':'辛亥','KEELUNG RD':'基隆路','CHENGDE':'承德','YANPING':'延平','HUANHE':'環河','WENHUA':'文化',
+'ZHONGSHAN RD':'中山路','ZHONGSHAN N':'中山北','ZHONGSHAN S':'中山南','ZHONGXIAO E':'忠孝東','ZHONGXIAO W':'忠孝西',
+'REN AI RD':'仁愛路','XINYI RD SEC':'信義路','MINZU':'民族','MINQUAN E':'民權東','MINQUAN W':'民權西',
+'XIMEN':'西門','DONGMEN':'東門','BEIMEN':'北門','NANMEN':'南門','XIAO DONG':'小東','CHENGLONG':'成功',
+'LIN SEN':'林森','LINSEN':'林森','CHANG CHUN':'長春','CHANGCHUN':'長春','JILIN':'吉林','NONG AN':'農安',
+'DEHUI':'德惠','SHUANGCHENG':'雙城','YITONG':'伊通','LONGJIANG':'龍江','SONGLONG':'松隆','YONGJI':'永吉',
+'HULIN':'虎林','WUXING':'吳興','ZHUANGJING':'莊敬','LEYE':'樂業','FUDE':'福德','XINGLONG':'興隆','MUZHA':'木柵',
+'JINGMEI':'景美','XINLONG':'辛隆','WANFANG':'萬芳','WENSHAN RD':'文山路','ZHINAN':'指南','ZHENGDA':'政大'
+};
+const ADDR_WORD = {
+'ROAD':'路','RD':'路','STREET':'街','ST':'街','AVENUE':'大道','AVE':'大道','BOULEVARD':'大道','BLVD':'大道',
+'LANE':'巷','LN':'巷','ALLEY':'弄','SECTION':'段','SEC':'段','NUMBER':'號','NO':'號','FLOOR':'樓','FL':'樓',
+'ROOM':'室','RM':'室','DISTRICT':'區','DIST':'區','CITY':'市','COUNTY':'縣','TOWNSHIP':'鄉','TOWN':'鎮',
+'VILLAGE':'村','BUILDING':'大樓','BLDG':'大樓','CENTER':'中心','CENTRE':'中心','PARK':'園區',
+'INDUSTRIAL':'工業','SCIENCE':'科學','TECHNOLOGY':'科技','AIRPORT':'機場','STATION':'車站','PORT':'港',
+'EAST':'東','WEST':'西','NORTH':'北','SOUTH':'南','E':'東','W':'西','N':'北','S':'南'
+};
+const SURNAME = {
+'CHEN':'陳','LIN':'林','HUANG':'黃','ZHANG':'張','CHANG':'張','LI':'李','LEE':'李','WANG':'王','WU':'吳','LIU':'劉',
+'TSAI':'蔡','CAI':'蔡','YANG':'楊','XU':'許','HSU':'許','ZHENG':'鄭','CHENG':'鄭','XIE':'謝','HSIEH':'謝',
+'GUO':'郭','KUO':'郭','HONG':'洪','QIU':'邱','CHIU':'邱','ZENG':'曾','TSENG':'曾','LIAO':'廖','LAI':'賴',
+'XU':'徐','ZHOU':'周','CHOU':'周','YE':'葉','YEH':'葉','SU':'蘇','ZHUANG':'莊','CHUANG':'莊','LU':'呂','JIANG':'江',
+'HE':'何','HO':'何','XIAO':'蕭','HSIAO':'蕭','LUO':'羅','LO':'羅','GAO':'高','KAO':'高','PAN':'潘','JIAN':'簡',
+'ZHU':'朱','ZHONG':'鍾','CHUNG':'鍾','PENG':'彭','YOU':'尤','YU':'余','ZHAN':'詹','HU':'胡','SHI':'施','SHEN':'沈',
+'YU':'余','LU':'盧','LIANG':'梁','ZHAO':'趙','CHAO':'趙','YAN':'顏','KE':'柯','KO':'柯','WENG':'翁','WEI':'魏',
+'SUN':'孫','DAI':'戴','FAN':'范','FANG':'方','SONG':'宋','DENG':'鄧','TENG':'鄧','DU':'杜','FU':'傅','HOU':'侯',
+'CAO':'曹','TSAO':'曹','XUE':'薛','HSUEH':'薛','DING':'丁','TING':'丁','ZHUO':'卓','MA':'馬','KANG':'康','FENG':'馮',
+'LAN':'藍','YIN':'殷','BAI':'白','TANG':'唐','TONG':'董','JI':'紀','OU':'歐','CHEN':'陳','TAN':'譚','JIANG':'蔣'
+};
+const GIVEN = {
+'YI':'宜','SHAN':'姍','YU':'宇','CHIEN':'謙','QIAN':'謙','ZHI':'志','HENG':'衡','JIONG':'炯','MING':'明',
+'JIE':'傑','JUN':'俊','WEI':'偉','QIANG':'強','LEI':'磊','TAO':'濤','CHAO':'超','XIU':'秀','YING':'英',
+'HUA':'華','YUN':'雲','FANG':'芳','JUAN':'娟','LI':'麗','NA':'娜','JING':'靜','MIN':'敏','YAN':'燕',
+'PING':'平','DONG':'東','WEN':'文','HAO':'浩','KAI':'凱','XIN':'欣','YUE':'悅','TONG':'彤','XIAO':'曉',
+'CHEN':'晨','XI':'希','RUI':'睿','HAN':'涵','ZI':'子','XUAN':'軒','YAO':'瑤','QI':'琪','LIN':'琳',
+'JIA':'嘉','YI':'怡','TING':'婷','WAN':'婉','QING':'清','XUE':'雪','MEI':'美','LING':'玲','ZHEN':'珍',
+'HUI':'慧','SHU':'淑','JUN':'君','LAN':'蘭','FENG':'鳳','YUE':'月','XING':'星','HAI':'海','BO':'博',
+'CHENG':'誠','DE':'德','REN':'仁','LI':'禮','ZHI':'智','XIN':'信','ZHONG':'忠','XIAO':'孝',
+'GUO':'國','JIAN':'建','HONG':'宏','LONG':'龍','HU':'虎','BAO':'豹','XIANG':'翔','FEI':'飛','YANG':'揚',
+'CHUN':'春','XIA':'夏','QIU':'秋','DONG':'冬','GUANG':'光','MING':'明','LIANG':'亮','HUI':'輝','YAO':'耀'
+};
+function translateName(en){
+  if(!en) return '';
+  const parts = en.toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
+  if(!parts.length) return '';
+  // 嘗試姓在前或姓在後
+  let sur = SURNAME[parts[0]], rest = parts.slice(1);
+  if(!sur && SURNAME[parts[parts.length-1]]){ sur = SURNAME[parts[parts.length-1]]; rest = parts.slice(0,-1); }
+  const given = rest.map(w=>{
+    if(GIVEN[w]) return GIVEN[w];
+    // 拆音節：貪婪比對
+    let out='', s=w;
+    while(s.length){
+      let hit='';
+      for(let n=Math.min(6,s.length); n>=2; n--){ if(GIVEN[s.slice(0,n)]){ hit=s.slice(0,n); break; } }
+      if(!hit){ out+=s[0]; s=s.slice(1); } else { out+=GIVEN[hit]; s=s.slice(hit.length); }
+    }
+    return out;
+  }).join('');
+  return (sur||'') + given;
+}
+function translateAddrLocal(en){
+  if(!en) return '';
+  let s = ' ' + en.toUpperCase().replace(/,/g,' , ') + ' ';
+  const keys = [...Object.keys(PLACE), ...Object.keys(ADDR_WORD)].sort((a,b)=>b.length-a.length);
+  for(const k of keys){
+    s = s.replace(new RegExp('\\b'+k.replace(/ /g,'\\s+')+'\\b','g'), ''+(PLACE[k]||ADDR_WORD[k])+'');
+  }
+  s = s.replace(//g,'').replace(//g,'');
+  // 數字+段/巷/弄/號/樓 整理
+  s = s.replace(/\s+/g,' ').replace(/ , /g,'，').trim();
+  s = s.replace(/號\.?\s*(\d+)/g,'$1號');
+  s = s.replace(/(\d+)\s*(段|巷|弄|號|樓|室)/g,'$1$2');
+  s = s.replace(/(段|巷|弄)\s*(\d+)/g,'$2$1');
+  s = s.replace(/(\d+)F\b/g,'$1樓');
+  s = s.replace(/([一-鿿])\s+([一-鿿])/g,'$1$2');
+  return s;
+}
+async function translateOnline(text){
+  const r = await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair=en|zh-TW');
+  const j = await r.json();
+  return j.responseData.translatedText;
+}
+async function autoTranslate(){
+  const nameEn = val('fNameEn'), addrEn = val('fAddrEn');
+  if(nameEn && !val('fNameZh')) document.getElementById('fNameZh').value = translateName(nameEn);
+  if(addrEn){
+    let zh = translateAddrLocal(addrEn);
+    // 還剩很多英文就用線上補翻
+    if((zh.match(/[A-Za-z]{3,}/g)||[]).length >= 2 && navigator.onLine){
+      try{ zh = await translateOnline(addrEn); }catch(e){}
+    }
+    document.getElementById('fAddrZh').value = zh;
+  }
+}
+
 async function translateAddr(){const en=val('fAddrEn');if(!en){alert('先填英文地址');return;}
   try{const r=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(en)+'&langpair=en|zh-TW');
     const j=await r.json();document.getElementById('fAddrZh').value=j.responseData.translatedText;}
